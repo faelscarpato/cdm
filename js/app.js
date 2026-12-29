@@ -83,7 +83,12 @@ async function init(){
     state.mode='supabase';
     state.supabase = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
     try{
-      const {data} = await state.supabase.auth.getSession();
+      // Sem travar na tela branca se o projeto estiver pausado/lento:
+      // 6s sem resposta da sessão cai para a tela de login.
+      const {data} = await Promise.race([
+        state.supabase.auth.getSession(),
+        new Promise((_,reject)=>setTimeout(()=>reject(new Error('sessao-lenta')),6000))
+      ]);
       state.user = data.session?.user || null;
     }catch(e){ state.user=null; }
     state.supabase.auth.onAuthStateChange((_e,session)=>{ state.user=session?.user||null; });
@@ -974,4 +979,10 @@ async function saveConnection(){
 function clearConnection(){ localStorage.removeItem(CONN_KEY); toast('Conexão removida. Recarregando em demonstração…'); setTimeout(()=>location.reload(),700); }
 function resetDemo(){ localStorage.removeItem(DEMO_KEY); state.data=loadDemo(); toast('Demonstração restaurada.'); renderPage(); }
 
-document.addEventListener('DOMContentLoaded',init);
+document.addEventListener('DOMContentLoaded',()=>{
+  init().catch(err=>{
+    try{ showLogin(); }catch(e){}
+    const el=document.querySelector('#login-error');
+    if(el) el.textContent='Erro ao abrir o sistema: '+(err&&err.message?err.message:err)+'. Recarregue a página; se continuar, abra em demonstração local.';
+  });
+});
